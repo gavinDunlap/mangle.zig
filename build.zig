@@ -15,12 +15,20 @@ pub fn build(b: *std.Build) void {
         .root_module = mainModule,
     });
 
+    const tests = b.addTest(.{
+        .root_module = mainModule,
+    });
+    const runTests = b.addRunArtifact(tests);
+    const testStep = b.step("test", "Runs tests");
+    testStep.dependOn(&runTests.step);
+
     const examples: []const []const u8 = &.{
         "message",
         "flags",
     };
 
-    const check_step = b.step("check", "checks all examples");
+    const check_step = b.step("check", "checks all examples & tests");
+    check_step.dependOn(testStep);
 
     const exampleBuildStep = b.step("examples", "builds all examples");
     const runExampleFmt = "run-{s}";
@@ -45,13 +53,6 @@ pub fn build(b: *std.Build) void {
 
     const installLib = b.addInstallArtifact(lib, .{ .dest_dir = .{ .override = .lib } });
     b.getInstallStep().dependOn(&installLib.step);
-
-    const tests = b.addTest(.{
-        .root_module = mainModule,
-    });
-    const runTests = b.addRunArtifact(tests);
-    const testStep = b.step("test", "Runs tests");
-    testStep.dependOn(&runTests.step);
 
     const install_docs = b.addInstallDirectory(.{
         .source_dir = lib.getEmittedDocs(),
@@ -81,12 +82,10 @@ fn addExample(
         .optimize = options.optimize,
         .target = options.target,
         .root_source_file = main,
-        .imports = &.{
-            .{
-                .name = "mangle",
-                .module = options.mangle.root_module,
-            }
-        },
+        .imports = &.{.{
+            .name = "mangle",
+            .module = options.mangle.root_module,
+        }},
     });
 
     return b.addExecutable(.{

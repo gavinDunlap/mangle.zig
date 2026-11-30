@@ -21,7 +21,7 @@ pub const alias = flags.alias;
 pub const system = @import("system.zig");
 pub const Array = std.ArrayList;
 
-test {
+comptime {
     std.testing.refAllDecls(@This());
     std.testing.refAllDecls(flags);
     std.testing.refAllDecls(util);
@@ -157,7 +157,7 @@ pub fn Registry(comptime types: []const type, comptime requestedSystems: []const
                 top,
                 bottom,
             };
-            
+
             /// information provided to every system as the final argument.
             const Reg = @This();
             pub const RegistryInformation = struct {
@@ -193,7 +193,7 @@ pub fn Registry(comptime types: []const type, comptime requestedSystems: []const
                     return @as(*Reg, @fieldParentPtr("info", self)).emit(eventData);
                 }
 
-                pub fn getItemFromIndex(self: *RegistryInformation, comptime T: type, index: usize, from: StackOrigin) ?*WorkingType(T) {
+                pub fn getItemFromIndex(self: *RegistryInformation, comptime T: type, index: usize, from: StackOrigin) ?*GetClosestType(T) {
                     const registry: *Reg = @fieldParentPtr("info", self);
                     return registry.getItemFromIndex(T, index, from);
                 }
@@ -378,7 +378,7 @@ pub fn Registry(comptime types: []const type, comptime requestedSystems: []const
                         self.itemDeinit(&array.items[index]);
                     }
 
-                    std.mem.sortUnstable(usize, queue.items, {}, (struct {
+                    std.mem.sort(usize, queue.items, {}, (struct {
                         fn lessThan(_: void, a: usize, b: usize) bool {
                             return a < b;
                         }
@@ -423,7 +423,7 @@ pub fn Registry(comptime types: []const type, comptime requestedSystems: []const
 
             /// Prints the systems top-level types & owned fields qualify for.
             ///
-            /// Runs automatically on `@import("builtin").mode == .debug`, doesn't otherwise
+            /// Runs automatically when `@import("builtin").mode == .debug`, doesn't otherwise
             pub fn logQualify() void {
                 inline for (originalTypes) |T| {
                     printTypeQualifies(T, @typeName(T));
@@ -446,14 +446,31 @@ pub fn Registry(comptime types: []const type, comptime requestedSystems: []const
                 }
             }
 
+            fn canConvertToWorkingType(comptime T: type) bool {
+                return flags.Flatten(T) == T;
+            }
+
+            fn GetClosestType(comptime T: type) type {
+                const working = WorkingType(T);
+                const simple = canConvertToWorkingType(T);
+
+                if (T == working) return T;
+                if (simple) return T else return working;
+            }
+
             // When `from == .top` index is from the top
-            pub fn getItemFromIndex(self: *@This(), comptime T: type, index: usize, from: StackOrigin) ?*WorkingType(T) {
+            pub fn getItemFromIndex(self: *@This(), comptime T: type, index: usize, from: StackOrigin) ?*GetClosestType(T) {
                 const U = WorkingType(T);
                 const arr = self.getArrayFromType(U);
-                switch (from) {
-                    .top => return if (index < arr.items.len) &arr.items[arr.items.len - (index + 1)] else null,
-                    .bottom => return if (index < arr.items.len) &arr.items[index] else null,
-                }
+                const inhouse: *U = switch (from) {
+                    .top => if (index < arr.items.len) &arr.items[arr.items.len - (index + 1)] else null,
+                    .bottom => if (index < arr.items.len) &arr.items[index] else null,
+                } orelse {
+                    return null;
+                };
+                if (comptime canConvertToWorkingType(T)) {
+                    return @ptrCast(inhouse);
+                } else return inhouse;
             }
 
             fn WorkingType(comptime T: type) type {
@@ -475,6 +492,7 @@ test "getItemFromIndex" {
     const io = std.Io.failing;
     const T = struct { u32 };
     const Reg = Registry(&.{T}, &.{}, null);
+    const Working = Reg.WorkingType(T);
 
     var reg: Reg = Reg.init(io, gpa, {});
     defer reg.deinit();
@@ -486,11 +504,16 @@ test "getItemFromIndex" {
     try reg.addValue(T{5});
 
     {
-        const t = reg.info.getItemFromIndex(T, 0, .bottom).?;
+        const t = reg.getItemFromIndex(Working, 0, .bottom).?;
         try std.testing.expect(t.@"0" == 0);
     }
     {
-        const t = reg.info.getItemFromIndex(T, 1, .bottom).?;
+        const t = reg.getItemFromIndex(T, 0, .bottom).?;
+        try std.testing.expectEqual(*T, @TypeOf(t));
+        try std.testing.expect(t.@"0" == 0);
+    }
+    {
+        const t = reg.getItemFromIndex(T, 1, .bottom).?;
         try std.testing.expect(t.@"0" == 1);
     }
     {

@@ -622,7 +622,7 @@ processed before the `struct { struct { u32 } }` and before the next's.
 
 ## Docs
 
-Docs are hosted online [here](https://maningreen.github.io/mangle.zig/)
+Docs are hosted online [here](https://gavinDunlap.github.io/mangle.zig/)
 
 <!-- Footnotes -->
 

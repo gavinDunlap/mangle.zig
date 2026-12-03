@@ -5,7 +5,7 @@
 //!     - [util](#mangle.util), underlying utilities
 //!     - [system](#mangle.system) systems and qualifications
 //!
-//! It's hosted [here](https://github.com/maningreen/mangle.zig), with documentation [here](https://maningreen.github.io/mangle.zig)
+//! It's hosted [here](https://github.com/maningreen/mangle.zig), with documentation [here](https://gavinDunlap.github.io/mangle.zig)
 
 const std = @import("std");
 const meta = std.meta;
